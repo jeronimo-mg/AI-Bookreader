@@ -31,10 +31,20 @@ class FreeCloudImageGenerator {
         prompt: String,
         provider: String,
         pollinationsApiKey: String,
+        cfAccountId: String,
+        cfApiToken: String,
         seed: Int,
         onStatus: (String) -> Unit
     ): GeneratedSceneResult = withContext(Dispatchers.IO) {
+        val hasCloudflare = cfAccountId.isNotBlank() && cfApiToken.isNotBlank()
         when (provider) {
+            "cloudflare" -> {
+                if (!hasCloudflare) {
+                    throw IllegalStateException("Configure Account ID e API Token da Cloudflare nas configurações.")
+                }
+                val bmp = fetchViaCloudflareFlux(prompt, cfAccountId, cfApiToken)
+                GeneratedSceneResult(bmp, "Cloudflare FLUX.1-schnell")
+            }
             "aihorde" -> {
                 val bmp = fetchViaAiHorde(prompt, seed, onStatus)
                 GeneratedSceneResult(bmp, "AI Horde")
@@ -44,6 +54,14 @@ class FreeCloudImageGenerator {
                 GeneratedSceneResult(bmp, "Pollinations.ai")
             }
             else -> {
+                if (hasCloudflare) {
+                    try {
+                        val bmp = fetchViaCloudflareFlux(prompt, cfAccountId, cfApiToken)
+                        return@withContext GeneratedSceneResult(bmp, "Cloudflare FLUX.1-schnell")
+                    } catch (_: Exception) {
+                        onStatus("⏳ Cloudflare ocupado; tentando Pollinations.ai...")
+                    }
+                }
                 try {
                     val bmp = fetchViaPollinations(prompt, pollinationsApiKey, seed)
                     GeneratedSceneResult(bmp, "Pollinations.ai")
@@ -53,6 +71,53 @@ class FreeCloudImageGenerator {
                     GeneratedSceneResult(bmp, "AI Horde")
                 }
             }
+        }
+    }
+
+    private fun fetchViaCloudflareFlux(
+        prompt: String,
+        accountId: String,
+        apiToken: String
+    ): Bitmap {
+        val cleanAccount = accountId.trim()
+        val cleanToken = apiToken.trim()
+        val url = "https://api.cloudflare.com/client/v4/accounts/$cleanAccount/ai/run/@cf/black-forest-labs/flux-1-schnell"
+
+        val bodyJson = JSONObject().apply {
+            put("prompt", prompt)
+            put("num_steps", 4)
+        }
+
+        val req = Request.Builder()
+            .url(url)
+            .addHeader("Authorization", "Bearer $cleanToken")
+            .post(bodyJson.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        client.newCall(req).execute().use { resp ->
+            val contentType = resp.header("Content-Type").orEmpty()
+            val bytes = resp.body?.bytes() ?: throw IllegalStateException("Resposta vazia da Cloudflare")
+            if (!resp.isSuccessful) {
+                val errText = String(bytes, Charsets.UTF_8).take(180)
+                throw IllegalStateException("Cloudflare HTTP ${resp.code}: $errText")
+            }
+
+            if (contentType.startsWith("image/", ignoreCase = true)) {
+                return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: throw IllegalStateException("Imagem inválida da Cloudflare")
+            }
+
+            val json = JSONObject(String(bytes, Charsets.UTF_8))
+            if (!json.optBoolean("success", true)) {
+                throw IllegalStateException("Cloudflare retornou erro na geração")
+            }
+            val b64Image = json.optJSONObject("result")?.optString("image").orEmpty()
+            if (b64Image.isBlank()) {
+                throw IllegalStateException("Cloudflare não retornou imagem")
+            }
+            val decoded = Base64.decode(b64Image, Base64.DEFAULT)
+            return BitmapFactory.decodeByteArray(decoded, 0, decoded.size)
+                ?: throw IllegalStateException("Não foi possível decodificar imagem da Cloudflare")
         }
     }
 

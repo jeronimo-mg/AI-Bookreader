@@ -44,6 +44,8 @@ data class ReaderUiState(
     val imgStyle: String = "classical oil painting book illustration, atmospheric lighting, detailed",
     val imgAutoInterval: Int = 1,
     val pollinationsApiKey: String = "",
+    val cfAccountId: String = "",
+    val cfApiToken: String = "",
     val isGeneratingImage: Boolean = false,
     val sceneImageBitmap: Bitmap? = null,
     val sceneStatusText: String = "Pronto para ilustrar o que está sendo lido.",
@@ -67,7 +69,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             imgProvider = progressStore.getImageProvider(),
             imgStyle = progressStore.getImageStyle(),
             imgAutoInterval = progressStore.getImageAutoInterval(),
-            pollinationsApiKey = progressStore.getPollinationsApiKey()
+            pollinationsApiKey = progressStore.getPollinationsApiKey(),
+            cfAccountId = progressStore.getCloudflareAccountId(),
+            cfApiToken = progressStore.getCloudflareApiToken()
         )
     )
     val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
@@ -402,6 +406,22 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun saveCloudflareCredentials(accountId: String, apiToken: String) {
+        val cleanAccount = accountId.trim()
+        val cleanToken = apiToken.trim()
+        progressStore.saveCloudflareAccountId(cleanAccount)
+        progressStore.saveCloudflareApiToken(cleanToken)
+        val nextProvider = if (cleanAccount.isNotBlank() && cleanToken.isNotBlank()) "cloudflare" else _uiState.value.imgProvider
+        progressStore.saveImageProvider(nextProvider)
+        _uiState.update {
+            it.copy(
+                cfAccountId = cleanAccount,
+                cfApiToken = cleanToken,
+                imgProvider = nextProvider
+            )
+        }
+    }
+
     private fun maybeAutoGenerateScene(idx: Int) {
         val state = _uiState.value
         if (!state.scenePanelOpen || !state.imgAutoMode || state.book == null || state.imgAutoInterval <= 0) return
@@ -466,6 +486,8 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                     prompt = prompt,
                     provider = state.imgProvider,
                     pollinationsApiKey = state.pollinationsApiKey,
+                    cfAccountId = state.cfAccountId,
+                    cfApiToken = state.cfApiToken,
                     seed = seed,
                     onStatus = { statusMsg ->
                         _uiState.update { it.copy(sceneStatusText = statusMsg) }

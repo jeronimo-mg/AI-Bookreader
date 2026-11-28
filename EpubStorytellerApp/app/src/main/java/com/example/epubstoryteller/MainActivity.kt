@@ -159,6 +159,7 @@ class MainActivity : ComponentActivity() {
                                 onLoadClassicBook = readerViewModel::loadBundledClassicEpub,
                                 onSaveSettings = readerViewModel::updateApiKeyAndVoice,
                                 onSaveImageSettings = readerViewModel::updateImageSettings,
+                                onSaveCloudflareCredentials = readerViewModel::saveCloudflareCredentials,
                                 onToggleScenePanel = { readerViewModel.toggleScenePanel() },
                                 onToggleSceneAuto = readerViewModel::toggleSceneAuto,
                                 onGenerateScene = readerViewModel::generateSceneImage,
@@ -633,6 +634,7 @@ fun EpubStorytellerScreen(
     onLoadClassicBook: () -> Unit,
     onSaveSettings: (String, String) -> Unit,
     onSaveImageSettings: (String, String, Int, String) -> Unit,
+    onSaveCloudflareCredentials: (String, String) -> Unit,
     onToggleScenePanel: () -> Unit,
     onToggleSceneAuto: (Boolean) -> Unit,
     onGenerateScene: (Int, Boolean) -> Unit,
@@ -646,6 +648,7 @@ fun EpubStorytellerScreen(
     var showChaptersSheet by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
     var showSceneLightbox by remember { mutableStateOf(false) }
+    var showCloudflareSetupDialog by remember { mutableStateOf(false) }
     var autoFollowSpeech by remember { mutableStateOf(true) }
 
     // Rola automaticamente para o parágrafo ativo quando ele muda durante a leitura
@@ -947,12 +950,29 @@ fun EpubStorytellerScreen(
             currentImgStyle = uiState.imgStyle,
             currentImgAutoInterval = uiState.imgAutoInterval,
             currentPollinationsKey = uiState.pollinationsApiKey,
+            isCloudflareConfigured = uiState.cfAccountId.isNotBlank() && uiState.cfApiToken.isNotBlank(),
+            onOpenCloudflareSetup = {
+                showSettingsDialog = false
+                showCloudflareSetupDialog = true
+            },
             onSave = { key, voice, provider, style, interval, pollKey ->
                 onSaveSettings(key, voice)
                 onSaveImageSettings(provider, style, interval, pollKey)
                 showSettingsDialog = false
             },
             onDismiss = { showSettingsDialog = false }
+        )
+    }
+
+    if (showCloudflareSetupDialog) {
+        CloudflareSetupDialog(
+            initialAccountId = uiState.cfAccountId,
+            initialApiToken = uiState.cfApiToken,
+            onSave = { accountId, apiToken ->
+                onSaveCloudflareCredentials(accountId, apiToken)
+                showCloudflareSetupDialog = false
+            },
+            onDismiss = { showCloudflareSetupDialog = false }
         )
     }
 }
@@ -1588,6 +1608,8 @@ private fun ApiKeyAndVoiceDialog(
     currentImgStyle: String,
     currentImgAutoInterval: Int,
     currentPollinationsKey: String,
+    isCloudflareConfigured: Boolean,
+    onOpenCloudflareSetup: () -> Unit,
     onSave: (String, String, String, String, Int, String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1605,7 +1627,8 @@ private fun ApiKeyAndVoiceDialog(
     val clipboardManager = LocalClipboardManager.current
 
     val providerOptions = listOf(
-        "auto" to "Automático (Pollinations + Fallback AI Horde)",
+        "auto" to "Automático (Cloudflare / Pollinations / AI Horde)",
+        "cloudflare" to "Cloudflare Workers AI (FLUX.1-schnell)",
         "pollinations" to "Pollinations.ai (Rápido, grátis sem chave)",
         "aihorde" to "AI Horde (Grátis, fila comunitária)"
     )
@@ -1800,6 +1823,26 @@ private fun ApiKeyAndVoiceDialog(
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(Modifier.height(10.dp))
+                FilledTonalButton(
+                    onClick = onOpenCloudflareSetup,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Bolt,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (isCloudflareConfigured) {
+                            "✅ Cloudflare FLUX.1-schnell (Configurado • Editar)"
+                        } else {
+                            "⚡ Configurar Cloudflare FLUX.1-schnell (Guia)"
+                        },
+                        fontSize = 12.sp
+                    )
+                }
             }
         },
         confirmButton = {
@@ -1809,6 +1852,154 @@ private fun ApiKeyAndVoiceDialog(
                 }
             ) {
                 Text("Salvar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+
+@Composable
+private fun CloudflareSetupDialog(
+    initialAccountId: String,
+    initialApiToken: String,
+    onSave: (String, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var accountId by remember { mutableStateOf(initialAccountId) }
+    var apiToken by remember { mutableStateOf(initialApiToken) }
+    var showTokenPlain by remember { mutableStateOf(false) }
+
+    val uriHandler = LocalUriHandler.current
+    val clipboardManager = LocalClipboardManager.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "⚡ Cloudflare Workers AI (FLUX.1-schnell)",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Surface(
+                    color = Color(0xFF1A2130),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, Color(0xFF2E3B56), RoundedCornerShape(12.dp))
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "Passo a passo gratuito (10.000 Neurons/dia):",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF9AC2FF)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        InstructionStepItem(
+                            number = "1",
+                            text = "Crie sua conta grátis ou faça login no painel da Cloudflare pelo botão abaixo."
+                        )
+                        InstructionStepItem(
+                            number = "2",
+                            text = "Em Workers & Pages, copie o seu Account ID (código de 32 caracteres na barra lateral ou na URL)."
+                        )
+                        InstructionStepItem(
+                            number = "3",
+                            text = "Abra API Tokens → Create Token → Create Custom Token com permissão: Account → Workers AI → Edit."
+                        )
+                        InstructionStepItem(
+                            number = "4",
+                            text = "Cole o Account ID e o API Token nos campos abaixo e toque em Salvar."
+                        )
+
+                        Spacer(Modifier.height(8.dp))
+                        FilledTonalButton(
+                            onClick = { uriHandler.openUri("https://dash.cloudflare.com/") },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("1. Abrir Painel Cloudflare (Account ID)", fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        FilledTonalButton(
+                            onClick = { uriHandler.openUri("https://dash.cloudflare.com/profile/api-tokens") },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("2. Abrir Criação de API Token", fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = accountId,
+                    onValueChange = { accountId = it },
+                    label = { Text("Cloudflare Account ID") },
+                    singleLine = true,
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                val clip = clipboardManager.getText()?.text?.trim().orEmpty()
+                                if (clip.isNotEmpty()) accountId = clip
+                            }
+                        ) {
+                            Icon(Icons.Default.ContentPaste, contentDescription = "Colar Account ID")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = apiToken,
+                    onValueChange = { apiToken = it },
+                    label = { Text("Cloudflare API Token (Workers AI)") },
+                    singleLine = true,
+                    visualTransformation = if (showTokenPlain) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        Row {
+                            IconButton(
+                                onClick = {
+                                    val clip = clipboardManager.getText()?.text?.trim().orEmpty()
+                                    if (clip.isNotEmpty()) apiToken = clip
+                                }
+                            ) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = "Colar API Token")
+                            }
+                            IconButton(onClick = { showTokenPlain = !showTokenPlain }) {
+                                Icon(
+                                    imageVector = if (showTokenPlain) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = "Mostrar/Ocultar token"
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(accountId, apiToken) },
+                enabled = accountId.isNotBlank() && apiToken.isNotBlank()
+            ) {
+                Text("Salvar e Ativar FLUX.1-schnell")
             }
         },
         dismissButton = {

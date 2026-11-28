@@ -90,4 +90,20 @@ class ReadingProgressStore(context: Context) {
     fun getPollinationsApiKey(): String {
         return prefs.getString("pollinations_api_key", "") ?: ""
     }
+
+    fun saveCloudflareAccountId(accountId: String) {
+        prefs.edit().putString("cf_account_id", accountId.trim()).apply()
+    }
+
+    fun getCloudflareAccountId(): String {
+        return prefs.getString("cf_account_id", "") ?: ""
+    }
+
+    fun saveCloudflareApiToken(apiToken: String) {
+        prefs.edit().putString("cf_api_token", apiToken.trim()).apply()
+    }
+
+    fun getCloudflareApiToken(): String {
+        return prefs.getString("cf_api_token", "") ?: ""
+    }
 }
