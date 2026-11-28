@@ -85,7 +85,6 @@ class FreeCloudImageGenerator {
 
         val bodyJson = JSONObject().apply {
             put("prompt", prompt)
-            put("num_steps", 4)
         }
 
         val req = Request.Builder()
