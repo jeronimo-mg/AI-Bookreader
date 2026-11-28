@@ -47,4 +47,47 @@ class ReadingProgressStore(context: Context) {
     fun getLastBookFileName(): String? {
         return prefs.getString("last_user_epub_filename", null)
     }
+
+    fun saveImageProvider(provider: String) {
+        prefs.edit().putString("img_provider", provider).apply()
+    }
+
+    fun getImageProvider(): String {
+        return prefs.getString("img_provider", "auto") ?: "auto"
+    }
+
+    fun saveImageStyle(style: String) {
+        prefs.edit().putString("img_style", style).apply()
+    }
+
+    fun getImageStyle(): String {
+        return prefs.getString(
+            "img_style",
+            "classical oil painting book illustration, atmospheric lighting, detailed"
+        ) ?: "classical oil painting book illustration, atmospheric lighting, detailed"
+    }
+
+    fun saveImageAutoMode(enabled: Boolean) {
+        prefs.edit().putBoolean("img_auto_mode", enabled).apply()
+    }
+
+    fun getImageAutoMode(): Boolean {
+        return prefs.getBoolean("img_auto_mode", false)
+    }
+
+    fun saveImageAutoInterval(interval: Int) {
+        prefs.edit().putInt("img_auto_interval", interval).apply()
+    }
+
+    fun getImageAutoInterval(): Int {
+        return prefs.getInt("img_auto_interval", 1)
+    }
+
+    fun savePollinationsApiKey(key: String) {
+        prefs.edit().putString("pollinations_api_key", key.trim()).apply()
+    }
+
+    fun getPollinationsApiKey(): String {
+        return prefs.getString("pollinations_api_key", "") ?: ""
+    }
 }

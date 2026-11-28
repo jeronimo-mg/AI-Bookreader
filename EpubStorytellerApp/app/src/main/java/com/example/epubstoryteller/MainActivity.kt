@@ -14,6 +14,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontStyle
@@ -47,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.epubstoryteller.model.EpubChapter
@@ -154,6 +158,10 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onLoadClassicBook = readerViewModel::loadBundledClassicEpub,
                                 onSaveSettings = readerViewModel::updateApiKeyAndVoice,
+                                onSaveImageSettings = readerViewModel::updateImageSettings,
+                                onToggleScenePanel = { readerViewModel.toggleScenePanel() },
+                                onToggleSceneAuto = readerViewModel::toggleSceneAuto,
+                                onGenerateScene = readerViewModel::generateSceneImage,
                                 onSearchQueryChange = readerViewModel::updateSearchQuery,
                                 onDismissError = readerViewModel::clearError
                             )
@@ -624,6 +632,10 @@ fun EpubStorytellerScreen(
     onOpenExternalBook: () -> Unit,
     onLoadClassicBook: () -> Unit,
     onSaveSettings: (String, String) -> Unit,
+    onSaveImageSettings: (String, String, Int, String) -> Unit,
+    onToggleScenePanel: () -> Unit,
+    onToggleSceneAuto: (Boolean) -> Unit,
+    onGenerateScene: (Int, Boolean) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onDismissError: () -> Unit
 ) {
@@ -633,6 +645,7 @@ fun EpubStorytellerScreen(
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showChaptersSheet by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
+    var showSceneLightbox by remember { mutableStateOf(false) }
     var autoFollowSpeech by remember { mutableStateOf(true) }
 
     // Rola automaticamente para o parágrafo ativo quando ele muda durante a leitura
@@ -684,6 +697,13 @@ fun EpubStorytellerScreen(
                         }
                         IconButton(onClick = { showJumpDialog = true }) {
                             Icon(Icons.Default.Search, contentDescription = "Escolher Ponto / Buscar")
+                        }
+                        IconButton(onClick = onToggleScenePanel) {
+                            Icon(
+                                Icons.Default.Palette,
+                                contentDescription = "Ilustração da cena por IA (gratuita)",
+                                tint = if (uiState.scenePanelOpen) Color(0xFFD4AF37) else LocalContentColor.current
+                            )
                         }
                     }
                     IconButton(onClick = onOpenExternalBook) {
@@ -801,6 +821,20 @@ fun EpubStorytellerScreen(
                             }
                         }
 
+                        if (uiState.scenePanelOpen) {
+                            SceneIllustrationCard(
+                                uiState = uiState,
+                                onToggleAuto = onToggleSceneAuto,
+                                onGenerateNow = { onGenerateScene(uiState.currentParagraphIndex, true) },
+                                onClose = onToggleScenePanel,
+                                onImageClick = {
+                                    if (uiState.sceneImageBitmap != null) {
+                                        showSceneLightbox = true
+                                    }
+                                }
+                            )
+                        }
+
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -824,6 +858,9 @@ fun EpubStorytellerScreen(
                                     onPlayImmediatelyFromHere = {
                                         // Botão dedicado para iniciar a leitura imediatamente a partir deste parágrafo
                                         onSelectParagraph(paragraph.globalIndex, true)
+                                    },
+                                    onIllustrateParagraph = {
+                                        onGenerateScene(paragraph.globalIndex, true)
                                     }
                                 )
                             }
@@ -860,13 +897,59 @@ fun EpubStorytellerScreen(
         )
     }
 
+    if (showSceneLightbox && uiState.sceneImageBitmap != null) {
+        Dialog(onDismissRequest = { showSceneLightbox = false }) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF1A1D26),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Color(0xFF3A4154), RoundedCornerShape(14.dp))
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Image(
+                        bitmap = uiState.sceneImageBitmap.asImageBitmap(),
+                        contentDescription = "Ilustração ampliada",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                    if (uiState.scenePromptPreview.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = uiState.scenePromptPreview,
+                            fontSize = 11.sp,
+                            color = Color(0xFFA0A6B8),
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = { showSceneLightbox = false }) {
+                        Text("Fechar")
+                    }
+                }
+            }
+        }
+    }
+
     if (showSettingsDialog) {
         ApiKeyAndVoiceDialog(
             currentApiKey = uiState.apiKey,
             currentVoice = uiState.selectedVoiceName,
             availableVoices = uiState.availableVoices,
-            onSave = { key, voice ->
+            currentImgProvider = uiState.imgProvider,
+            currentImgStyle = uiState.imgStyle,
+            currentImgAutoInterval = uiState.imgAutoInterval,
+            currentPollinationsKey = uiState.pollinationsApiKey,
+            onSave = { key, voice, provider, style, interval, pollKey ->
                 onSaveSettings(key, voice)
+                onSaveImageSettings(provider, style, interval, pollKey)
                 showSettingsDialog = false
             },
             onDismiss = { showSettingsDialog = false }
@@ -982,12 +1065,157 @@ private fun EmptyBookPlaceholder(
 }
 
 @Composable
+private fun SceneIllustrationCard(
+    uiState: ReaderUiState,
+    onToggleAuto: (Boolean) -> Unit,
+    onGenerateNow: () -> Unit,
+    onClose: () -> Unit,
+    onImageClick: () -> Unit
+) {
+    Surface(
+        color = Color(0xFF171B26),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(0.5.dp, Color(0xFF2D3344))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Palette,
+                        contentDescription = null,
+                        tint = Color(0xFFD4AF37),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Ilustração IA (Grátis)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFD4AF37)
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Auto", fontSize = 11.sp, color = Color(0xFFB0B6C6))
+                    Spacer(Modifier.width(4.dp))
+                    Switch(
+                        checked = uiState.imgAutoMode,
+                        onCheckedChange = onToggleAuto,
+                        modifier = Modifier.scale(0.75f)
+                    )
+                    IconButton(
+                        onClick = onGenerateNow,
+                        enabled = !uiState.isGeneratingImage,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "Gerar ilustração",
+                            tint = Color(0xFF9AC2FF),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Recolher painel",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(104.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF10131C))
+                        .border(1.dp, Color(0xFF2E3446), RoundedCornerShape(10.dp))
+                        .clickable(enabled = uiState.sceneImageBitmap != null) { onImageClick() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (uiState.sceneImageBitmap != null) {
+                        Image(
+                            bitmap = uiState.sceneImageBitmap.asImageBitmap(),
+                            contentDescription = "Ilustração do trecho atual",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.Image,
+                            contentDescription = null,
+                            tint = Color(0xFF555D74),
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
+
+                    if (uiState.isGeneratingImage) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0x990D1017)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(28.dp),
+                                strokeWidth = 2.5.dp,
+                                color = Color(0xFFD4AF37)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = uiState.sceneStatusText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF9AC2FF),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = uiState.scenePromptPreview.ifBlank {
+                            "Toque em 🔄 ou ative Auto para ilustrar o trecho lido gratuitamente na nuvem."
+                        },
+                        fontSize = 11.sp,
+                        color = Color(0xFFA0A6B8),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 15.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ParagraphItemCard(
     paragraph: EpubParagraph,
     isCurrent: Boolean,
     isPlaying: Boolean,
     onSelectAndKeepState: () -> Unit,
-    onPlayImmediatelyFromHere: () -> Unit
+    onPlayImmediatelyFromHere: () -> Unit,
+    onIllustrateParagraph: () -> Unit
 ) {
     val backgroundColor = when {
         isCurrent -> Color(0xFF282518)
@@ -1018,7 +1246,10 @@ private fun ParagraphItemCard(
                 text = "#${paragraph.globalIndex + 1} • ${paragraph.chapterTitle}",
                 fontSize = 11.sp,
                 color = if (isCurrent) Color(0xFFD4AF37) else Color(0xFF8A90A2),
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1030,6 +1261,20 @@ private fun ParagraphItemCard(
                         color = Color(0xFFD4AF37),
                         modifier = Modifier.padding(end = 6.dp)
                     )
+                }
+                TextButton(
+                    onClick = onIllustrateParagraph,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.height(26.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Palette,
+                        contentDescription = "Ilustrar este trecho",
+                        tint = Color(0xFF9AC2FF),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text("Ilustrar", fontSize = 11.sp, color = Color(0xFF9AC2FF))
                 }
                 TextButton(
                     onClick = onPlayImmediatelyFromHere,
@@ -1339,20 +1584,48 @@ private fun ApiKeyAndVoiceDialog(
     currentApiKey: String,
     currentVoice: String,
     availableVoices: List<VoiceOption>,
-    onSave: (String, String) -> Unit,
+    currentImgProvider: String,
+    currentImgStyle: String,
+    currentImgAutoInterval: Int,
+    currentPollinationsKey: String,
+    onSave: (String, String, String, String, Int, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var apiKey by remember { mutableStateOf(currentApiKey) }
     var selectedVoice by remember { mutableStateOf(currentVoice) }
+    var imgProvider by remember { mutableStateOf(currentImgProvider) }
+    var imgStyle by remember { mutableStateOf(currentImgStyle) }
+    var imgAutoInterval by remember { mutableStateOf(currentImgAutoInterval) }
+    var pollinationsKey by remember { mutableStateOf(currentPollinationsKey) }
     var showApiKeyPlain by remember { mutableStateOf(false) }
+    var showPollKeyPlain by remember { mutableStateOf(false) }
     var showInstructions by remember { mutableStateOf(currentApiKey.isBlank()) }
 
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
 
+    val providerOptions = listOf(
+        "auto" to "Automático (Pollinations + Fallback AI Horde)",
+        "pollinations" to "Pollinations.ai (Rápido, grátis sem chave)",
+        "aihorde" to "AI Horde (Grátis, fila comunitária)"
+    )
+    val styleOptions = listOf(
+        "classical oil painting book illustration, atmospheric lighting, detailed" to "Pintura Clássica a Óleo",
+        "watercolor storybook illustration, soft painterly tones, artistic" to "Aquarela Literária",
+        "cinematic film still, dramatic lighting, photorealistic" to "Cinematográfico / Realista",
+        "fantasy concept art, rich colors, epic composition" to "Arte Conceitual / Fantasia",
+        "vintage charcoal and ink book engraving illustration" to "Gravura / Carvão Vintage"
+    )
+    val intervalOptions = listOf(
+        1 to "A cada parágrafo",
+        3 to "A cada 3 parágrafos",
+        5 to "A cada 5 parágrafos",
+        0 to "Somente manual"
+    )
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Gemini 3.8 Live • API Key & Voz") },
+        title = { Text("Configurações • Voz & Cena IA") },
         text = {
             Column(
                 modifier = Modifier
@@ -1453,10 +1726,88 @@ private fun ApiKeyAndVoiceDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(color = Color(0xFF2E3446))
+                Spacer(Modifier.height(12.dp))
+
+                Text(
+                    text = "🎨 Gerador de Imagens por IA (Grátis na Nuvem)",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFD4AF37)
+                )
+                Spacer(Modifier.height(6.dp))
+
+                Text("Provedor:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                providerOptions.forEach { (id, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { imgProvider = id }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = imgProvider == id, onClick = { imgProvider = id })
+                        Text(label, fontSize = 12.sp)
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+                Text("Estilo visual:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                styleOptions.forEach { (value, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { imgStyle = value }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = imgStyle == value, onClick = { imgStyle = value })
+                        Text(label, fontSize = 12.sp)
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+                Text("Frequência no modo Auto:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                intervalOptions.forEach { (value, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { imgAutoInterval = value }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = imgAutoInterval == value, onClick = { imgAutoInterval = value })
+                        Text(label, fontSize = 12.sp)
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = pollinationsKey,
+                    onValueChange = { pollinationsKey = it },
+                    label = { Text("Chave Pollinations (opcional, grátis)") },
+                    singleLine = true,
+                    visualTransformation = if (showPollKeyPlain) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showPollKeyPlain = !showPollKeyPlain }) {
+                            Icon(
+                                imageVector = if (showPollKeyPlain) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = "Mostrar/Ocultar chave Pollinations"
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(apiKey, selectedVoice) }) {
+            Button(
+                onClick = {
+                    onSave(apiKey, selectedVoice, imgProvider, imgStyle, imgAutoInterval, pollinationsKey)
+                }
+            ) {
                 Text("Salvar")
             }
         },

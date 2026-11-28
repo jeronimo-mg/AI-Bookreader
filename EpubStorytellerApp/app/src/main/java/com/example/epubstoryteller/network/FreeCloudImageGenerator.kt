@@ -1,0 +1,177 @@
+package com.example.epubstoryteller.network
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+data class GeneratedSceneResult(
+    val bitmap: Bitmap,
+    val providerUsed: String
+)
+
+class FreeCloudImageGenerator {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    suspend fun generate(
+        prompt: String,
+        provider: String,
+        pollinationsApiKey: String,
+        seed: Int,
+        onStatus: (String) -> Unit
+    ): GeneratedSceneResult = withContext(Dispatchers.IO) {
+        when (provider) {
+            "aihorde" -> {
+                val bmp = fetchViaAiHorde(prompt, seed, onStatus)
+                GeneratedSceneResult(bmp, "AI Horde")
+            }
+            "pollinations" -> {
+                val bmp = fetchViaPollinations(prompt, pollinationsApiKey, seed)
+                GeneratedSceneResult(bmp, "Pollinations.ai")
+            }
+            else -> {
+                try {
+                    val bmp = fetchViaPollinations(prompt, pollinationsApiKey, seed)
+                    GeneratedSceneResult(bmp, "Pollinations.ai")
+                } catch (_: Exception) {
+                    onStatus("⏳ Pollinations ocupado; tentando AI Horde gratuito...")
+                    val bmp = fetchViaAiHorde(prompt, seed, onStatus)
+                    GeneratedSceneResult(bmp, "AI Horde")
+                }
+            }
+        }
+    }
+
+    private fun fetchViaPollinations(prompt: String, apiKey: String, seed: Int): Bitmap {
+        val encodedPrompt = URLEncoder.encode(prompt, "UTF-8").replace("+", "%20")
+        val trimmedKey = apiKey.trim()
+        val requestBuilder = Request.Builder()
+
+        if (trimmedKey.length > 4) {
+            val url = "https://gen.pollinations.ai/image/$encodedPrompt?model=flux&width=512&height=512&seed=$seed&nologo=true"
+            requestBuilder.url(url).addHeader("Authorization", "Bearer $trimmedKey")
+        } else {
+            val url = "https://image.pollinations.ai/prompt/$encodedPrompt?width=512&height=512&nologo=true&seed=$seed"
+            requestBuilder.url(url)
+        }
+
+        client.newCall(requestBuilder.build()).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("Pollinations HTTP ${resp.code}")
+            }
+            val bytes = resp.body?.bytes() ?: throw IllegalStateException("Resposta vazia")
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                ?: throw IllegalStateException("Imagem inválida recebida de Pollinations")
+        }
+    }
+
+    private suspend fun fetchViaAiHorde(
+        prompt: String,
+        seed: Int,
+        onStatus: (String) -> Unit
+    ): Bitmap {
+        val paramsJson = JSONObject().apply {
+            put("sampler_name", "k_euler_a")
+            put("width", 512)
+            put("height", 512)
+            put("steps", 20)
+            put("n", 1)
+            put("seed", seed.toString())
+        }
+        val payload = JSONObject().apply {
+            put("prompt", prompt)
+            put("params", paramsJson)
+            put("nsfw", false)
+            put("censor_nsfw", true)
+            put("r2", true)
+        }
+
+        val submitReq = Request.Builder()
+            .url("https://aihorde.net/api/v2/generate/async")
+            .addHeader("apikey", "0000000000")
+            .addHeader("Client-Agent", "AI-Bookreader:1.0:android")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        val jobId = client.newCall(submitReq).execute().use { resp ->
+            if (!resp.isSuccessful) throw IllegalStateException("AI Horde HTTP ${resp.code}")
+            val bodyStr = resp.body?.string().orEmpty()
+            JSONObject(bodyStr).optString("id")
+        }
+        if (jobId.isBlank()) throw IllegalStateException("AI Horde não retornou ID da tarefa")
+
+        var isDone = false
+        var attempts = 0
+        while (!isDone && attempts < 60) {
+            attempts++
+            delay(3000)
+            val checkReq = Request.Builder()
+                .url("https://aihorde.net/api/v2/generate/check/$jobId")
+                .addHeader("Client-Agent", "AI-Bookreader:1.0:android")
+                .build()
+
+            val checkJson = client.newCall(checkReq).execute().use { resp ->
+                if (!resp.isSuccessful) null
+                else JSONObject(resp.body?.string().orEmpty())
+            }
+            if (checkJson != null) {
+                if (checkJson.optBoolean("faulted", false)) {
+                    throw IllegalStateException("AI Horde falhou ao gerar")
+                }
+                if (checkJson.optBoolean("done", false)) {
+                    isDone = true
+                } else {
+                    val pos = checkJson.optInt("queue_position", 0)
+                    val wait = checkJson.optInt("wait_time", 0)
+                    val posText = if (pos > 0) "fila #$pos" else "processando"
+                    val waitText = if (wait > 0) " (~${wait}s)" else ""
+                    onStatus("⏳ AI Horde gratuito: $posText$waitText...")
+                }
+            }
+        }
+
+        val statusReq = Request.Builder()
+            .url("https://aihorde.net/api/v2/generate/status/$jobId")
+            .addHeader("Client-Agent", "AI-Bookreader:1.0:android")
+            .build()
+
+        val imgRef = client.newCall(statusReq).execute().use { resp ->
+            if (!resp.isSuccessful) throw IllegalStateException("AI Horde status HTTP ${resp.code}")
+            val json = JSONObject(resp.body?.string().orEmpty())
+            val gens = json.optJSONArray("generations")
+            if (gens == null || gens.length() == 0) {
+                throw IllegalStateException("AI Horde não retornou imagem")
+            }
+            gens.getJSONObject(0).optString("img")
+        }
+
+        if (imgRef.isBlank()) throw IllegalStateException("AI Horde imagem vazia")
+
+        val bytes = if (imgRef.startsWith("http")) {
+            val imgReq = Request.Builder().url(imgRef).build()
+            client.newCall(imgReq).execute().use { resp ->
+                if (!resp.isSuccessful) throw IllegalStateException("Erro ao baixar imagem HTTP ${resp.code}")
+                resp.body?.bytes() ?: throw IllegalStateException("Imagem vazia")
+            }
+        } else {
+            Base64.decode(imgRef, Base64.DEFAULT)
+        }
+
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw IllegalStateException("Não foi possível decodificar a imagem")
+    }
+}

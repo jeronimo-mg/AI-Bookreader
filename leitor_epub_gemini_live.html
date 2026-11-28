@@ -532,6 +532,184 @@
       color: var(--gold);
       font-weight: 700;
     }
+
+    /* ==================== GERADOR DE IMAGENS DA CENA (IA GRATUITA) ==================== */
+    .scene-panel {
+      display: none;
+      background: #171a23;
+      border-bottom: 1px solid #2c3140;
+      padding: 10px 14px;
+      flex-shrink: 0;
+    }
+    .scene-panel.open {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .scene-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .scene-panel-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--gold);
+    }
+    .scene-provider-pill {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--blue);
+      background: #202a3d;
+      border: 1px solid #30415e;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .scene-panel-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .scene-auto-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      color: var(--text);
+      background: #232734;
+      border: 1px solid #353b4d;
+      padding: 5px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .scene-auto-toggle input {
+      width: auto;
+      accent-color: var(--gold);
+      cursor: pointer;
+    }
+    .scene-body {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 780px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .scene-image-wrap {
+      position: relative;
+      width: 132px;
+      height: 132px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #101218;
+      border: 1px solid #2e3446;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .scene-image-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+    .scene-image-wrap img.visible {
+      display: block;
+    }
+    .scene-placeholder {
+      font-size: 28px;
+      color: var(--muted);
+      text-align: center;
+      padding: 8px;
+    }
+    .scene-loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 17, 23, 0.78);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--gold);
+    }
+    .scene-loading-overlay.active {
+      display: flex;
+    }
+    .scene-spinner {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(255, 209, 102, 0.25);
+      border-top-color: var(--gold);
+      animation: spin 0.9s linear infinite;
+    }
+    .scene-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .scene-status-text {
+      font-size: 12px;
+      color: var(--text);
+      font-weight: 600;
+    }
+    .scene-prompt-preview {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .illustrate-btn {
+      background: #232a3b;
+      color: var(--blue);
+      border: 1px solid #354463;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .illustrate-btn:hover { background: #2d374e; }
+    #scene-lightbox .lightbox-content {
+      max-width: min(92vw, 640px);
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      padding: 14px;
+      border-radius: 14px;
+      border: 1px solid #383c4a;
+    }
+    #scene-lightbox img {
+      max-width: 100%;
+      max-height: 70vh;
+      border-radius: 10px;
+      object-fit: contain;
+    }
+    @media (max-width: 560px) {
+      .scene-image-wrap {
+        width: 96px;
+        height: 96px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -631,6 +809,7 @@
       <input type="file" id="epub-file-input" accept=".epub,application/epub+zip,application/octet-stream" style="display:none" onchange="handleEpubUpload(event)" />
     </label>
     <button class="icon-btn" onclick="loadBuiltinClassicBook()" title="Abrir O Retrato de Dorian Gray">📗 Clássico</button>
+    <button id="scene-toggle-btn" class="icon-btn" onclick="toggleScenePanel()" title="Ilustração da cena por IA (gratuita)">🎨 Cena IA</button>
     <button id="api-key-btn" class="icon-btn key-missing" onclick="openModal('settings-modal')">🔑 API & Voz</button>
   </div>
 </header>
@@ -647,6 +826,38 @@
     <button class="icon-btn" onclick="hideError()">✕</button>
   </div>
 </div>
+
+<section id="scene-panel" class="scene-panel">
+  <div class="scene-panel-header">
+    <div class="scene-panel-title">
+      <span>🎨 Ilustração do Trecho Atual</span>
+      <span id="scene-provider-pill" class="scene-provider-pill">Nuvem Gratuita</span>
+    </div>
+    <div class="scene-panel-controls">
+      <label class="scene-auto-toggle" title="Gerar imagem automaticamente conforme a leitura avança">
+        <input type="checkbox" id="scene-auto-checkbox" onchange="toggleSceneAuto(this.checked)" />
+        Auto ao ler
+      </label>
+      <button class="icon-btn" onclick="generateSceneImage(currentParagraphIndex, true)" title="Gerar nova imagem para este parágrafo">🔄 Gerar</button>
+      <button id="scene-download-btn" class="icon-btn" onclick="downloadSceneImage()" style="display:none;" title="Baixar imagem gerada">⬇</button>
+      <button class="icon-btn" onclick="toggleScenePanel(false)" title="Recolher painel">✕</button>
+    </div>
+  </div>
+  <div class="scene-body">
+    <div class="scene-image-wrap" onclick="openSceneLightbox()" title="Toque para ampliar">
+      <div id="scene-placeholder" class="scene-placeholder">🖼️</div>
+      <img id="scene-image" alt="Ilustração da cena lida" />
+      <div id="scene-loading" class="scene-loading-overlay">
+        <div class="scene-spinner"></div>
+        <span>Gerando...</span>
+      </div>
+    </div>
+    <div class="scene-info">
+      <div id="scene-status-text" class="scene-status-text">Pronto para ilustrar o que está sendo lido.</div>
+      <div id="scene-prompt-preview" class="scene-prompt-preview">Toque em 🔄 Gerar ou ative "Auto ao ler" para criar imagens gratuitas na nuvem a partir do texto atual.</div>
+    </div>
+  </div>
+</section>
 
 <main id="reader-container"></main>
 
@@ -744,10 +955,51 @@
       <label>ID da Voz (ou cole um ID customizado):</label>
       <input type="text" id="custom-voice-input" value="Sulafat" />
       <button class="btn secondary" onclick="fetchExtendedVoices()">🔄 Buscar Vozes Extras pt-BR na API (/v1beta/voices)</button>
+
+      <hr style="border:none; border-top:1px solid #2e3446; margin:6px 0;" />
+      <label style="color:var(--gold); font-weight:700;">🎨 Gerador de Imagens por IA (Gratuito via Nuvem):</label>
+      <label>Provedor na nuvem (sem custos):</label>
+      <select id="img-provider-select">
+        <option value="auto">Automático (Pollinations.ai + Fallback AI Horde)</option>
+        <option value="pollinations">Pollinations.ai (Rápido, gratuito sem chave)</option>
+        <option value="aihorde">AI Horde / Stable Diffusion (Gratuito, fila comunitária)</option>
+      </select>
+      <label>Estilo visual das ilustrações:</label>
+      <select id="img-style-select">
+        <option value="classical oil painting book illustration, atmospheric lighting, detailed">Pintura Clássica a Óleo</option>
+        <option value="watercolor storybook illustration, soft painterly tones, artistic">Aquarela Literária</option>
+        <option value="cinematic film still, dramatic lighting, photorealistic">Cinematográfico / Realista</option>
+        <option value="fantasy concept art, rich colors, epic composition">Arte Conceitual / Fantasia</option>
+        <option value="vintage charcoal and ink book engraving illustration">Gravura / Carvão Vintage</option>
+      </select>
+      <label>Frequência automática durante a leitura:</label>
+      <select id="img-auto-interval-select">
+        <option value="1">A cada parágrafo lido</option>
+        <option value="3">A cada 3 parágrafos</option>
+        <option value="5">A cada 5 parágrafos</option>
+        <option value="0">Somente manual (botão Gerar / Ilustrar)</option>
+      </select>
+      <label>Chave Pollinations (opcional — grátis em enter.pollinations.ai para remover limite de 45s):</label>
+      <div style="display:flex; gap:6px;">
+        <input type="password" id="pollinations-key-input" placeholder="Opcional (deixe vazio para usar grátis sem chave)" />
+        <button class="icon-btn" type="button" onclick="togglePasswordVisibility('pollinations-key-input')" title="Mostrar/Ocultar">👁️</button>
+      </div>
     </div>
     <div class="modal-footer">
       <button class="btn secondary" onclick="closeModal('settings-modal')">Cancelar</button>
       <button class="btn" onclick="saveSettings()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Lightbox para ampliar a imagem gerada -->
+<div id="scene-lightbox" class="modal-backdrop" onclick="closeSceneLightbox(event)">
+  <div class="lightbox-content" onclick="event.stopPropagation()">
+    <img id="scene-lightbox-img" alt="Ilustração ampliada" />
+    <div id="scene-lightbox-caption" style="font-size:12px; color:var(--muted); text-align:center;"></div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn secondary" onclick="downloadSceneImage()">⬇ Baixar Imagem</button>
+      <button class="btn" onclick="closeSceneLightbox()">Fechar</button>
     </div>
   </div>
 </div>
@@ -783,6 +1035,20 @@ const MAX_SEGMENT_CHARS = 260;
 const WINDOW_SIZE = 120;
 let renderedWindowStart = -1;
 let renderedWindowEnd = -1;
+
+// Estado do Gerador de Imagens por IA (Nuvem Gratuita)
+let scenePanelOpen = localStorage.getItem("scene_panel_open") === "1";
+let imgAutoMode = localStorage.getItem("img_auto_mode") === "1";
+let imgProvider = localStorage.getItem("img_provider") || "auto";
+let imgStyle = localStorage.getItem("img_style") || "classical oil painting book illustration, atmospheric lighting, detailed";
+let imgAutoInterval = parseInt(localStorage.getItem("img_auto_interval") || "1", 10);
+if (isNaN(imgAutoInterval)) imgAutoInterval = 1;
+let pollinationsApiKey = localStorage.getItem("pollinations_api_key") || "";
+const sceneImageCache = new Map();
+let sceneGenId = 0;
+let lastAutoGeneratedIndex = -999;
+let currentSceneImageUrl = "";
+let currentScenePrompt = "";
 
 // ============================================================================
 // IndexedDB para memorizar o último arquivo EPUB aberto pelo usuário no iPhone/PC
@@ -834,6 +1100,12 @@ async function initApp() {
   document.getElementById("custom-voice-input").value = selectedVoice;
   document.getElementById("voice-select").value = selectedVoice;
   document.getElementById("onboarding-voice-select").value = selectedVoice;
+  document.getElementById("img-provider-select").value = imgProvider;
+  document.getElementById("img-style-select").value = imgStyle;
+  document.getElementById("img-auto-interval-select").value = String(imgAutoInterval);
+  document.getElementById("pollinations-key-input").value = pollinationsApiKey;
+  document.getElementById("scene-auto-checkbox").checked = imgAutoMode;
+  updateScenePanelUi();
   updateApiKeyBadge();
 
   // Agenda o fim automático da tela de abertura após 1.9s
@@ -1039,6 +1311,17 @@ function renderParagraphWindow(centerIndex, scrollIntoViewImmediately) {
       badge.textContent = (i === currentParagraphIndex) ? (isPlaying ? "NARRANDO AGORA" : "PONTO SALVO") : "";
       actions.appendChild(badge);
 
+      const illustrateBtn = document.createElement("button");
+      illustrateBtn.className = "illustrate-btn";
+      illustrateBtn.textContent = "🎨 Ilustrar";
+      illustrateBtn.title = "Gerar ilustração por IA gratuita para este trecho";
+      illustrateBtn.onclick = (e) => {
+        e.stopPropagation();
+        if (!scenePanelOpen) toggleScenePanel(true);
+        generateSceneImage(i, true);
+      };
+      actions.appendChild(illustrateBtn);
+
       const playHereBtn = document.createElement("button");
       playHereBtn.className = "play-here-btn";
       playHereBtn.textContent = "▶ Ler daqui";
@@ -1157,6 +1440,7 @@ function selectReadingPoint(index, startReadingImmediately, flushAudio = true) {
   renderParagraphWindow(clamped, autoFollow || outsideWindow);
   updateHeaderAndBadges();
   updateMediaSessionMetadata();
+  maybeAutoGenerateScene(clamped);
 
   if (startReadingImmediately) {
     if (!apiKey || apiKey.trim().length < 5) {
@@ -1594,10 +1878,22 @@ function runSearch(query) {
 function saveSettings() {
   apiKey = document.getElementById("api-key-input").value.trim();
   selectedVoice = document.getElementById("custom-voice-input").value.trim() || "Sulafat";
+  imgProvider = document.getElementById("img-provider-select").value || "auto";
+  imgStyle = document.getElementById("img-style-select").value || "classical oil painting book illustration, atmospheric lighting, detailed";
+  imgAutoInterval = parseInt(document.getElementById("img-auto-interval-select").value || "1", 10);
+  if (isNaN(imgAutoInterval)) imgAutoInterval = 1;
+  pollinationsApiKey = document.getElementById("pollinations-key-input").value.trim();
+
   localStorage.setItem("gemini_api_key", apiKey);
   localStorage.setItem("storyteller_voice_name", selectedVoice);
+  localStorage.setItem("img_provider", imgProvider);
+  localStorage.setItem("img_style", imgStyle);
+  localStorage.setItem("img_auto_interval", String(imgAutoInterval));
+  localStorage.setItem("pollinations_api_key", pollinationsApiKey);
+
   document.getElementById("onboarding-api-key-input").value = apiKey;
   updateApiKeyBadge();
+  updateScenePanelUi();
   updateHeaderAndBadges();
   closeModal("settings-modal");
   hideError();
@@ -1752,6 +2048,267 @@ function showError(msg) {
 }
 function hideError() {
   document.getElementById("error-banner").style.display = "none";
+}
+
+// ============================================================================
+// Gerador de Imagens por IA (Gratuito via Nuvem: Pollinations.ai + AI Horde)
+// ============================================================================
+function updateScenePanelUi() {
+  const panel = document.getElementById("scene-panel");
+  const toggleBtn = document.getElementById("scene-toggle-btn");
+  const pill = document.getElementById("scene-provider-pill");
+  if (panel) panel.classList.toggle("open", scenePanelOpen);
+  if (toggleBtn) toggleBtn.classList.toggle("active", scenePanelOpen);
+  if (pill) {
+    if (imgProvider === "aihorde") {
+      pill.textContent = "AI Horde (Grátis)";
+    } else if (imgProvider === "pollinations") {
+      pill.textContent = pollinationsApiKey ? "Pollinations (Com Chave)" : "Pollinations (Grátis)";
+    } else {
+      pill.textContent = "Nuvem Gratuita";
+    }
+  }
+}
+
+function toggleScenePanel(forceState) {
+  scenePanelOpen = typeof forceState === "boolean" ? forceState : !scenePanelOpen;
+  localStorage.setItem("scene_panel_open", scenePanelOpen ? "1" : "0");
+  updateScenePanelUi();
+  if (scenePanelOpen && currentBook && !currentSceneImageUrl) {
+    generateSceneImage(currentParagraphIndex, false);
+  }
+}
+
+function toggleSceneAuto(enabled) {
+  imgAutoMode = !!enabled;
+  localStorage.setItem("img_auto_mode", imgAutoMode ? "1" : "0");
+  if (imgAutoMode && currentBook && scenePanelOpen) {
+    generateSceneImage(currentParagraphIndex, false);
+  }
+}
+
+function maybeAutoGenerateScene(idx) {
+  if (!scenePanelOpen || !imgAutoMode || !currentBook || imgAutoInterval <= 0) return;
+  if (idx === lastAutoGeneratedIndex) return;
+  if (imgAutoInterval === 1 || Math.abs(idx - lastAutoGeneratedIndex) >= imgAutoInterval) {
+    lastAutoGeneratedIndex = idx;
+    generateSceneImage(idx, false);
+  }
+}
+
+function buildScenePrompt(idx) {
+  if (!currentBook || !currentBook.paragraphs || !currentBook.paragraphs[idx]) {
+    return "book scene illustration, " + imgStyle;
+  }
+  const p = currentBook.paragraphs[idx];
+  let snippet = (p.t || "").replace(/\s+/g, " ").trim();
+  if (snippet.length < 60 && idx > 0 && currentBook.paragraphs[idx - 1]) {
+    const prev = (currentBook.paragraphs[idx - 1].t || "").replace(/\s+/g, " ").trim();
+    snippet = prev + " " + snippet;
+  }
+  if (snippet.length > 220) {
+    snippet = snippet.slice(0, 220).replace(/\s+\S*$/, "");
+  }
+  const contextTitle = (currentBook.title || "Book") + (p.ct ? " - " + p.ct : "");
+  return `Illustration of scene from "${contextTitle}": ${snippet}. Style: ${imgStyle}, no text, no watermark`;
+}
+
+function showSceneImage(url, promptText, statusText) {
+  currentSceneImageUrl = url;
+  currentScenePrompt = promptText || "";
+  const imgEl = document.getElementById("scene-image");
+  const placeholder = document.getElementById("scene-placeholder");
+  const downloadBtn = document.getElementById("scene-download-btn");
+  const statusEl = document.getElementById("scene-status-text");
+  const promptEl = document.getElementById("scene-prompt-preview");
+
+  if (imgEl && url) {
+    imgEl.src = url;
+    imgEl.style.display = "block";
+    if (placeholder) placeholder.style.display = "none";
+    if (downloadBtn) downloadBtn.style.display = "inline-flex";
+  }
+  if (statusEl && statusText) statusEl.textContent = statusText;
+  if (promptEl && promptText) promptEl.textContent = promptText;
+}
+
+async function fetchViaPollinations(prompt, seed, genId) {
+  const encoded = encodeURIComponent(prompt);
+  let url;
+  const headers = {};
+  if (pollinationsApiKey && pollinationsApiKey.length > 4) {
+    url = `https://gen.pollinations.ai/image/${encoded}?model=flux&width=512&height=512&seed=${seed}&nologo=true`;
+    headers["Authorization"] = `Bearer ${pollinationsApiKey}`;
+  } else {
+    url = `https://image.pollinations.ai/prompt/${encoded}?width=512&height=512&nologo=true&seed=${seed}`;
+  }
+
+  const resp = await fetch(url, { headers });
+  if (genId !== sceneGenId) throw new Error("CANCELLED");
+  if (!resp.ok) {
+    throw new Error(`Pollinations HTTP ${resp.status}`);
+  }
+  const blob = await resp.blob();
+  if (genId !== sceneGenId) throw new Error("CANCELLED");
+  if (!blob.type || !blob.type.startsWith("image/")) {
+    throw new Error("Resposta inválida do servidor Pollinations");
+  }
+  return URL.createObjectURL(blob);
+}
+
+async function fetchViaAiHorde(prompt, seed, genId) {
+  const statusEl = document.getElementById("scene-status-text");
+  const submitResp = await fetch("https://aihorde.net/api/v2/generate/async", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "apikey": "0000000000",
+      "Client-Agent": "AI-Bookreader:1.0:web"
+    },
+    body: JSON.stringify({
+      prompt: prompt,
+      params: {
+        sampler_name: "k_euler_a",
+        width: 512,
+        height: 512,
+        steps: 20,
+        n: 1,
+        seed: String(seed)
+      },
+      nsfw: false,
+      censor_nsfw: true,
+      r2: true
+    })
+  });
+  if (!submitResp.ok) {
+    throw new Error(`AI Horde HTTP ${submitResp.status}`);
+  }
+  const submitData = await submitResp.json();
+  const jobId = submitData.id;
+  if (!jobId) throw new Error("AI Horde não retornou ID da tarefa");
+
+  for (let attempt = 0; attempt < 60; attempt++) {
+    if (genId !== sceneGenId) throw new Error("CANCELLED");
+    await new Promise(r => setTimeout(r, 3000));
+    if (genId !== sceneGenId) throw new Error("CANCELLED");
+
+    const checkResp = await fetch(`https://aihorde.net/api/v2/generate/check/${jobId}`, {
+      headers: { "Client-Agent": "AI-Bookreader:1.0:web" }
+    });
+    if (!checkResp.ok) continue;
+    const checkData = await checkResp.json();
+    if (checkData.faulted) throw new Error("AI Horde falhou ao gerar");
+    if (checkData.done) break;
+
+    if (statusEl) {
+      const pos = checkData.queue_position ? `fila #${checkData.queue_position}` : "processando";
+      const wait = checkData.wait_time ? ` (~${checkData.wait_time}s)` : "";
+      statusEl.textContent = `⏳ AI Horde gratuito: ${pos}${wait}...`;
+    }
+  }
+
+  const finalResp = await fetch(`https://aihorde.net/api/v2/generate/status/${jobId}`, {
+    headers: { "Client-Agent": "AI-Bookreader:1.0:web" }
+  });
+  if (!finalResp.ok) throw new Error(`AI Horde status HTTP ${finalResp.status}`);
+  const finalData = await finalResp.json();
+  const gen = finalData.generations && finalData.generations[0];
+  if (!gen || !gen.img) throw new Error("AI Horde não retornou imagem");
+
+  if (gen.img.startsWith("http")) {
+    const imgResp = await fetch(gen.img);
+    if (!imgResp.ok) return gen.img;
+    const blob = await imgResp.blob();
+    return URL.createObjectURL(blob);
+  }
+  return `data:image/webp;base64,${gen.img}`;
+}
+
+async function generateSceneImage(idx, forceRegenerate = false) {
+  if (!currentBook || !currentBook.paragraphs || !currentBook.paragraphs[idx]) return;
+
+  const cacheKey = `${currentBook.bookId}_${idx}_${imgStyle}`;
+  if (!forceRegenerate && sceneImageCache.has(cacheKey)) {
+    const cached = sceneImageCache.get(cacheKey);
+    showSceneImage(cached.url, cached.prompt, `✅ Cena #${idx + 1} (em cache)`);
+    return;
+  }
+
+  const myGenId = ++sceneGenId;
+  const prompt = buildScenePrompt(idx);
+  const seed = forceRegenerate ? Math.floor(Math.random() * 1000000) : (idx * 7919 + 42);
+
+  const loadingEl = document.getElementById("scene-loading");
+  const statusEl = document.getElementById("scene-status-text");
+  const promptEl = document.getElementById("scene-prompt-preview");
+
+  if (loadingEl) loadingEl.style.display = "flex";
+  if (statusEl) statusEl.textContent = `🎨 Gerando ilustração gratuita para #${idx + 1}...`;
+  if (promptEl) promptEl.textContent = prompt;
+
+  try {
+    let imageUrl = null;
+    let usedProvider = "";
+
+    if (imgProvider === "aihorde") {
+      imageUrl = await fetchViaAiHorde(prompt, seed, myGenId);
+      usedProvider = "AI Horde";
+    } else if (imgProvider === "pollinations") {
+      imageUrl = await fetchViaPollinations(prompt, seed, myGenId);
+      usedProvider = "Pollinations.ai";
+    } else {
+      try {
+        imageUrl = await fetchViaPollinations(prompt, seed, myGenId);
+        usedProvider = "Pollinations.ai";
+      } catch (pollErr) {
+        if (pollErr.message === "CANCELLED") throw pollErr;
+        if (statusEl) {
+          statusEl.textContent = "⏳ Pollinations ocupado; tentando AI Horde gratuito...";
+        }
+        imageUrl = await fetchViaAiHorde(prompt, seed, myGenId);
+        usedProvider = "AI Horde";
+      }
+    }
+
+    if (myGenId !== sceneGenId) return;
+    sceneImageCache.set(cacheKey, { url: imageUrl, prompt });
+    showSceneImage(imageUrl, prompt, `✅ Cena #${idx + 1} via ${usedProvider} (grátis)`);
+  } catch (err) {
+    if (err.message === "CANCELLED") return;
+    if (statusEl) {
+      statusEl.textContent = `⚠️ Não foi possível gerar agora (${err.message}). Tente novamente em instantes.`;
+    }
+  } finally {
+    if (myGenId === sceneGenId && loadingEl) {
+      loadingEl.style.display = "none";
+    }
+  }
+}
+
+function openSceneLightbox() {
+  if (!currentSceneImageUrl) return;
+  const lb = document.getElementById("scene-lightbox");
+  const img = document.getElementById("scene-lightbox-img");
+  const cap = document.getElementById("scene-lightbox-caption");
+  if (img) img.src = currentSceneImageUrl;
+  if (cap) cap.textContent = currentScenePrompt;
+  if (lb) lb.classList.add("open");
+}
+
+function closeSceneLightbox(event) {
+  if (event && event.target !== document.getElementById("scene-lightbox")) return;
+  const lb = document.getElementById("scene-lightbox");
+  if (lb) lb.classList.remove("open");
+}
+
+function downloadSceneImage() {
+  if (!currentSceneImageUrl) return;
+  const a = document.createElement("a");
+  a.href = currentSceneImageUrl;
+  a.download = `cena_p${currentParagraphIndex + 1}.png`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
 }
 
 window.addEventListener("DOMContentLoaded", initApp);
