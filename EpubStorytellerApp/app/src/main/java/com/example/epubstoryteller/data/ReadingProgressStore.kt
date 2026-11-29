@@ -80,7 +80,7 @@ class ReadingProgressStore(context: Context) {
     }
 
     fun getImageAutoInterval(): Int {
-        return prefs.getInt("img_auto_interval", 1)
+        return prefs.getInt("img_auto_interval", -1)
     }
 
     fun savePollinationsApiKey(key: String) {

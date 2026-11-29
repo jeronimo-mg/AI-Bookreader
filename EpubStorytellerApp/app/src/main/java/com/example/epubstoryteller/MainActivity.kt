@@ -1640,6 +1640,7 @@ private fun ApiKeyAndVoiceDialog(
         "vintage charcoal and ink book engraving illustration" to "Gravura / Carvão Vintage"
     )
     val intervalOptions = listOf(
+        -1 to "Janela ~1,4 min (~200 palavras) • Gemini 3.5 Flash Lite",
         1 to "A cada parágrafo",
         3 to "A cada 3 parágrafos",
         5 to "A cada 5 parágrafos",
