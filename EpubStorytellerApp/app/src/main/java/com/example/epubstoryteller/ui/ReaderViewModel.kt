@@ -531,15 +531,22 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             try {
-                val aiDirectedPrompt = sceneDirector.createImagePrompt(
+                val sameChapter = (lastSceneChapterTitle != null && lastSceneChapterTitle == chapTitle)
+                val direction = sceneDirector.createImagePrompt(
                     apiKey = state.apiKey,
                     book = book,
                     chapterTitle = chapTitle,
                     passageText = passageForDirector,
-                    visualStyle = state.imgStyle
+                    visualStyle = state.imgStyle,
+                    previousPrompt = lastScenePrompt,
+                    isSameChapter = sameChapter
                 )
-                val finalPrompt = aiDirectedPrompt ?: buildScenePrompt(book, paragraphIndex, state.imgStyle)
-                val directorTag = if (aiDirectedPrompt != null) " • Gemini 3.5 Flash Lite" else ""
+                val finalPrompt: String = direction?.prompt ?: buildScenePrompt(book, paragraphIndex, state.imgStyle)
+                val useRef = (direction?.isSameScene == true && sameChapter && lastSceneBitmap != null)
+                val refBitmap = if (useRef) lastSceneBitmap else null
+                val directorTag = if (direction != null) {
+                    if (useRef) " • Gemini 3.5 (Mesma cena)" else " • Gemini 3.5"
+                } else ""
 
                 _uiState.update {
                     it.copy(
@@ -554,11 +561,15 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                     pollinationsApiKey = state.pollinationsApiKey,
                     cfAccountId = state.cfAccountId,
                     cfApiToken = state.cfApiToken,
+                    referenceBitmap = refBitmap,
                     seed = seed,
                     onStatus = { statusMsg ->
                         _uiState.update { it.copy(sceneStatusText = statusMsg) }
                     }
                 )
+                lastSceneBitmap = result.bitmap
+                lastSceneChapterTitle = chapTitle
+                lastScenePrompt = finalPrompt
                 sceneImageCache[cacheKey] = result.bitmap to finalPrompt
                 _uiState.update {
                     it.copy(
