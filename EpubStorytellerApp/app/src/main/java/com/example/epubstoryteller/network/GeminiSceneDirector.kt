@@ -23,7 +23,16 @@ data class ReadingContextWindow(
 
 data class SceneDirectionResult(
     val prompt: String,
-    val isSameScene: Boolean
+    val isSameScene: Boolean,
+    val musicPrompt: String = "",
+    val musicDensity: Float = 0.5f,
+    val musicBrightness: Float = 0.5f
+)
+
+data class MusicDirectionResult(
+    val musicPrompt: String,
+    val density: Float = 0.5f,
+    val brightness: Float = 0.5f
 )
 
 object ContextWindowPlanner {
@@ -145,7 +154,7 @@ class GeminiSceneDirector(
         val hasPrevious = isSameChapter && !previousPrompt.isNullOrBlank()
 
         val instructionText = buildString {
-            append("You are a visual scene director for an audiobook.\n")
+            append("You are a visual scene and soundtrack director for an audiobook.\n")
             append("Book: \"").append(book.title).append("\" by ").append(book.author).append("\n")
             if (chapterTitle.isNotBlank()) {
                 append("Chapter: \"").append(chapterTitle).append("\"\n")
@@ -157,23 +166,99 @@ class GeminiSceneDirector(
             }
             append("\nReading passage:\n\"\"\"\n").append(clippedPassage).append("\n\"\"\"\n\n")
             if (hasPrevious) {
-                append("Task: Decide if this passage continues in the SAME physical setting/characters as the previous scene (SAME_SCENE) ")
+                append("Task 1 (Visual): Decide if this passage continues in the SAME physical setting/characters as the previous scene (SAME_SCENE) ")
                 append("or moves to a DIFFERENT location/time/scene (NEW_SCENE). ")
-                append("Then write ONE concise English image-generation prompt (max 45 words) depicting the main visual scene, characters, lighting, and mood. ")
+                append("Write ONE concise English image-generation prompt (max 45 words) depicting the main visual scene, characters, lighting, and mood. ")
                 append("Incorporate the visual style naturally. Do NOT include any text overlays, speech bubbles, or watermarks.\n")
-                append("Format your output strictly as ONE line:\n")
-                append("SAME_SCENE | <prompt>\n")
-                append("or\n")
-                append("NEW_SCENE | <prompt>")
             } else {
-                append("Task: Write ONE concise English image-generation prompt (max 45 words) ")
+                append("Task 1 (Visual): Write ONE concise English image-generation prompt (max 45 words) ")
                 append("depicting the main visual scene, characters, setting, lighting, and mood of this passage. ")
                 append("Incorporate the visual style naturally. Do NOT include any text overlays, speech bubbles, or watermarks.\n")
-                append("Format your output strictly as ONE line:\n")
-                append("NEW_SCENE | <prompt>")
             }
+            append("Task 2 (Soundtrack): Write ONE concise English instrumental background music prompt (max 20 words; genre, instruments, mood — strictly instrumental, no vocals/lyrics, suitable under spoken narration), ")
+            append("plus density (0.2 to 0.8) and brightness (0.2 to 0.8).\n")
+            append("Format your output strictly as ONE line:\n")
+            if (hasPrevious) {
+                append("SAME_SCENE | <image_prompt> || <music_prompt> | <density> | <brightness>\n")
+                append("or\n")
+            }
+            append("NEW_SCENE | <image_prompt> || <music_prompt> | <density> | <brightness>")
         }
 
+        val rawText = callGeminiText(cleanKey, instructionText, maxOutputTokens = 220) ?: return@withContext null
+        val sections = rawText.split("||", limit = 2)
+        val visualPart = sections[0].trim()
+        val upperVisual = visualPart.uppercase()
+        val sameScene = hasPrevious && upperVisual.startsWith("SAME_SCENE")
+        val cleanedPrompt = visualPart
+            .replace(Regex("^(SAME_SCENE|NEW_SCENE)\\s*\\|\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("^[\"'`]+|[\"'`]+$"), "")
+            .trim()
+
+        if (cleanedPrompt.length < 10) return@withContext null
+
+        var musicPrompt = ""
+        var musicDensity = 0.45f
+        var musicBrightness = 0.5f
+        if (sections.size > 1) {
+            val musicParts = sections[1].split("|").map { it.trim() }
+            musicPrompt = musicParts.getOrNull(0)
+                ?.replace(Regex("^[\"'`]+|[\"'`]+$"), "")
+                ?.trim()
+                .orEmpty()
+            musicDensity = musicParts.getOrNull(1)?.toFloatOrNull()?.coerceIn(0.15f, 0.85f) ?: 0.45f
+            musicBrightness = musicParts.getOrNull(2)?.toFloatOrNull()?.coerceIn(0.15f, 0.85f) ?: 0.5f
+        }
+
+        SceneDirectionResult(
+            prompt = cleanedPrompt,
+            isSameScene = sameScene,
+            musicPrompt = musicPrompt,
+            musicDensity = musicDensity,
+            musicBrightness = musicBrightness
+        )
+    }
+
+    suspend fun createMusicPrompt(
+        apiKey: String,
+        book: EpubBook,
+        chapterTitle: String,
+        passageText: String
+    ): MusicDirectionResult? = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.length < 5 || passageText.isBlank()) return@withContext null
+
+        val clippedPassage = passageText.take(2400)
+        val instructionText = buildString {
+            append("You are an audiobook soundtrack director.\n")
+            append("Book: \"").append(book.title).append("\" by ").append(book.author).append("\n")
+            if (chapterTitle.isNotBlank()) {
+                append("Chapter: \"").append(chapterTitle).append("\"\n")
+            }
+            append("\nReading passage:\n\"\"\"\n").append(clippedPassage).append("\n\"\"\"\n\n")
+            append("Task: Write ONE concise English instrumental background music prompt (max 20 words; genre, instruments, mood — strictly instrumental, no vocals/lyrics, unobtrusive under narration), ")
+            append("plus density (0.2 to 0.8) and brightness (0.2 to 0.8).\n")
+            append("Format your output strictly as ONE line:\n")
+            append("<music_prompt> | <density> | <brightness>")
+        }
+
+        val rawText = callGeminiText(cleanKey, instructionText, maxOutputTokens = 90) ?: return@withContext null
+        val parts = rawText.split("|").map { it.trim() }
+        val prompt = parts.getOrNull(0)
+            ?.replace(Regex("^[\"'`]+|[\"'`]+$"), "")
+            ?.trim()
+            .orEmpty()
+        if (prompt.length < 5) return@withContext null
+        val density = parts.getOrNull(1)?.toFloatOrNull()?.coerceIn(0.15f, 0.85f) ?: 0.45f
+        val brightness = parts.getOrNull(2)?.toFloatOrNull()?.coerceIn(0.15f, 0.85f) ?: 0.5f
+        MusicDirectionResult(musicPrompt = prompt, density = density, brightness = brightness)
+    }
+
+    private fun callGeminiText(
+        cleanKey: String,
+        instructionText: String,
+        maxOutputTokens: Int
+    ): String? {
         val payload = JSONObject().apply {
             put("contents", JSONArray().apply {
                 put(JSONObject().apply {
@@ -186,7 +271,7 @@ class GeminiSceneDirector(
             })
             put("generationConfig", JSONObject().apply {
                 put("temperature", 0.4)
-                put("maxOutputTokens", 140)
+                put("maxOutputTokens", maxOutputTokens)
             })
         }
 
@@ -197,7 +282,7 @@ class GeminiSceneDirector(
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
-        runCatching {
+        return runCatching {
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching null
                 val body = resp.body?.string().orEmpty()
@@ -212,17 +297,7 @@ class GeminiSceneDirector(
                 val rawText = parts.getJSONObject(0).optString("text")
                     .replace(Regex("\\s+"), " ")
                     .trim()
-                if (rawText.length < 10) return@runCatching null
-
-                val upper = rawText.uppercase()
-                val sameScene = hasPrevious && upper.startsWith("SAME_SCENE")
-                val cleanedPrompt = rawText
-                    .replace(Regex("^(SAME_SCENE|NEW_SCENE)\\s*\\|\\s*", RegexOption.IGNORE_CASE), "")
-                    .replace(Regex("^[\"'`]+|[\"'`]+$"), "")
-                    .trim()
-
-                if (cleanedPrompt.length < 10) return@runCatching null
-                SceneDirectionResult(prompt = cleanedPrompt, isSameScene = sameScene)
+                if (rawText.length < 5) null else rawText
             }
         }.getOrNull()
     }

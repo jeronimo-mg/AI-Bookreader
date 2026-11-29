@@ -164,6 +164,8 @@ class MainActivity : ComponentActivity() {
                                 onToggleScenePanel = { readerViewModel.toggleScenePanel() },
                                 onToggleSceneAuto = readerViewModel::toggleSceneAuto,
                                 onGenerateScene = readerViewModel::generateSceneImage,
+                                onToggleSoundtrack = { readerViewModel.toggleSoundtrack() },
+                                onUpdateSoundtrackVolume = readerViewModel::updateSoundtrackVolume,
                                 onSearchQueryChange = readerViewModel::updateSearchQuery,
                                 onDismissError = readerViewModel::clearError
                             )
@@ -639,6 +641,8 @@ fun EpubStorytellerScreen(
     onToggleScenePanel: () -> Unit,
     onToggleSceneAuto: (Boolean) -> Unit,
     onGenerateScene: (Int, Boolean) -> Unit,
+    onToggleSoundtrack: () -> Unit,
+    onUpdateSoundtrackVolume: (Float) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onDismissError: () -> Unit
 ) {
@@ -701,6 +705,13 @@ fun EpubStorytellerScreen(
                         }
                         IconButton(onClick = { showJumpDialog = true }) {
                             Icon(Icons.Default.Search, contentDescription = "Escolher Ponto / Buscar")
+                        }
+                        IconButton(onClick = onToggleSoundtrack) {
+                            Icon(
+                                imageVector = if (uiState.soundtrackEnabled) Icons.Default.MusicNote else Icons.Default.MusicOff,
+                                contentDescription = "Trilha sonora IA (Lyria RealTime)",
+                                tint = if (uiState.soundtrackEnabled) Color(0xFFD4AF37) else LocalContentColor.current
+                            )
                         }
                         IconButton(onClick = onToggleScenePanel) {
                             Icon(
@@ -820,6 +831,46 @@ fun EpubStorytellerScreen(
                                     }
                                     IconButton(onClick = onDismissError) {
                                         Icon(Icons.Default.Close, contentDescription = "Fechar")
+                                    }
+                                }
+                            }
+                        }
+
+                        if (uiState.soundtrackEnabled) {
+                            Surface(
+                                color = Color(0xFF1D2230),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MusicNote,
+                                        contentDescription = null,
+                                        tint = Color(0xFFD4AF37),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (uiState.soundtrackPromptPreview.isNotBlank()) {
+                                            "${uiState.soundtrackStatus} • ${uiState.soundtrackPromptPreview}"
+                                        } else {
+                                            uiState.soundtrackStatus
+                                        },
+                                        fontSize = 11.sp,
+                                        color = Color(0xFFD0D7E8),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = { showSettingsDialog = true },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                    ) {
+                                        Text("Vol. ${(uiState.soundtrackVolume * 100).toInt()}%", fontSize = 11.sp)
                                     }
                                 }
                             }
@@ -1033,6 +1084,15 @@ fun EpubStorytellerScreen(
                             Icon(Icons.Default.SkipNext, contentDescription = "Próximo", tint = Color.White)
                         }
                         IconButton(
+                            onClick = onToggleSoundtrack
+                        ) {
+                            Icon(
+                                imageVector = if (uiState.soundtrackEnabled) Icons.Default.MusicNote else Icons.Default.MusicOff,
+                                contentDescription = "Alternar trilha sonora",
+                                tint = if (uiState.soundtrackEnabled) Color(0xFFD4AF37) else Color(0xFFB0B6C6)
+                            )
+                        }
+                        IconButton(
                             onClick = { onGenerateScene(uiState.currentParagraphIndex, true) },
                             enabled = !uiState.isGeneratingImage
                         ) {
@@ -1054,6 +1114,11 @@ fun EpubStorytellerScreen(
             currentImgAutoInterval = uiState.imgAutoInterval,
             currentPollinationsKey = uiState.pollinationsApiKey,
             isCloudflareConfigured = uiState.cfAccountId.isNotBlank() && uiState.cfApiToken.isNotBlank(),
+            soundtrackEnabled = uiState.soundtrackEnabled,
+            soundtrackVolume = uiState.soundtrackVolume,
+            soundtrackStatus = uiState.soundtrackStatus,
+            onToggleSoundtrack = onToggleSoundtrack,
+            onUpdateSoundtrackVolume = onUpdateSoundtrackVolume,
             onOpenCloudflareSetup = {
                 showSettingsDialog = false
                 showCloudflareSetupDialog = true
@@ -1725,6 +1790,11 @@ private fun ApiKeyAndVoiceDialog(
     currentImgAutoInterval: Int,
     currentPollinationsKey: String,
     isCloudflareConfigured: Boolean,
+    soundtrackEnabled: Boolean,
+    soundtrackVolume: Float,
+    soundtrackStatus: String,
+    onToggleSoundtrack: () -> Unit,
+    onUpdateSoundtrackVolume: (Float) -> Unit,
     onOpenCloudflareSetup: () -> Unit,
     onSave: (String, String, String, String, Int, String) -> Unit,
     onDismiss: () -> Unit
@@ -1960,6 +2030,52 @@ private fun ApiKeyAndVoiceDialog(
                         fontSize = 12.sp
                     )
                 }
+
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(color = Color(0xFF2E3446))
+                Spacer(Modifier.height(12.dp))
+
+                Text(
+                    text = "🎵 Trilha Sonora IA (Lyria RealTime)",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFD4AF37)
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Música instrumental dinâmica",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = soundtrackStatus,
+                            fontSize = 11.sp,
+                            color = Color(0xFFA0A6B8),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Switch(
+                        checked = soundtrackEnabled,
+                        onCheckedChange = { onToggleSoundtrack() }
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Volume da trilha: ${(soundtrackVolume * 100).toInt()}%",
+                    fontSize = 12.sp
+                )
+                Slider(
+                    value = soundtrackVolume,
+                    onValueChange = onUpdateSoundtrackVolume,
+                    valueRange = 0f..0.6f
+                )
             }
         },
         confirmButton = {

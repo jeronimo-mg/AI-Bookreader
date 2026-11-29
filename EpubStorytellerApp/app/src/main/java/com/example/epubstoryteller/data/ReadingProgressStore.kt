@@ -106,4 +106,20 @@ class ReadingProgressStore(context: Context) {
     fun getCloudflareApiToken(): String {
         return prefs.getString("cf_api_token", "") ?: ""
     }
+
+    fun saveSoundtrackEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("soundtrack_enabled", enabled).apply()
+    }
+
+    fun getSoundtrackEnabled(): Boolean {
+        return prefs.getBoolean("soundtrack_enabled", false)
+    }
+
+    fun saveSoundtrackVolume(volume: Float) {
+        prefs.edit().putFloat("soundtrack_volume", volume.coerceIn(0f, 1f)).apply()
+    }
+
+    fun getSoundtrackVolume(): Float {
+        return prefs.getFloat("soundtrack_volume", 0.22f).coerceIn(0f, 1f)
+    }
 }
