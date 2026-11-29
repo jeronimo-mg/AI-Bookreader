@@ -901,40 +901,142 @@ fun EpubStorytellerScreen(
     }
 
     if (showSceneLightbox && uiState.sceneImageBitmap != null) {
-        Dialog(onDismissRequest = { showSceneLightbox = false }) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF1A1D26),
+        val currentParagraph = uiState.book?.paragraphs?.getOrNull(uiState.currentParagraphIndex)
+        Dialog(
+            onDismissRequest = { showSceneLightbox = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, Color(0xFF3A4154), RoundedCornerShape(14.dp))
+                    .fillMaxSize()
+                    .background(Color.Black)
             ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Image(
+                    bitmap = uiState.sceneImageBitmap.asImageBitmap(),
+                    contentDescription = "Ilustração em tela inteira",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // Barra superior discreta
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color(0xCC0B0D13), Color.Transparent)
+                            )
+                        )
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        bitmap = uiState.sceneImageBitmap.asImageBitmap(),
-                        contentDescription = "Ilustração ampliada",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 420.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                    )
-                    if (uiState.scenePromptPreview.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
+                    Surface(
+                        color = Color(0x99161A24),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
                         Text(
-                            text = uiState.scenePromptPreview,
+                            text = uiState.sceneStatusText,
                             fontSize = 11.sp,
-                            color = Color(0xFFA0A6B8),
-                            maxLines = 4,
+                            color = Color(0xFFD4AF37),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { showSceneLightbox = false },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x99161A24))
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Sair da tela inteira",
+                            tint = Color.White
+                        )
+                    }
+                }
+
+                // Gradiente inferior com texto do parágrafo atual e controles de narração
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color(0xCC0A0C12), Color(0xF20A0C12))
+                            )
+                        )
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    if (uiState.isGeneratingImage) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Color(0xFFD4AF37)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = uiState.sceneStatusText,
+                                fontSize = 11.sp,
+                                color = Color(0xFF9AC2FF)
+                            )
+                        }
+                    }
+
+                    if (currentParagraph != null) {
+                        Text(
+                            text = "#${currentParagraph.globalIndex + 1} • ${currentParagraph.chapterTitle}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFD4AF37)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = currentParagraph.text,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            color = Color(0xFFF4F6FB),
+                            maxLines = 5,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+
                     Spacer(Modifier.height(10.dp))
-                    Button(onClick = { showSceneLightbox = false }) {
-                        Text("Fechar")
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { onSkipRelative(-1) }) {
+                            Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", tint = Color.White)
+                        }
+                        FilledIconButton(
+                            onClick = onTogglePlayPause,
+                            modifier = Modifier.size(46.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (uiState.isPlaying) "Pausar" else "Reproduzir"
+                            )
+                        }
+                        IconButton(onClick = { onSkipRelative(1) }) {
+                            Icon(Icons.Default.SkipNext, contentDescription = "Próximo", tint = Color.White)
+                        }
+                        IconButton(
+                            onClick = { onGenerateScene(uiState.currentParagraphIndex, true) },
+                            enabled = !uiState.isGeneratingImage
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Gerar nova imagem", tint = Color(0xFF9AC2FF))
+                        }
                     }
                 }
             }
@@ -1128,6 +1230,19 @@ private fun SceneIllustrationCard(
                         onCheckedChange = onToggleAuto,
                         modifier = Modifier.scale(0.75f)
                     )
+                    if (uiState.sceneImageBitmap != null) {
+                        IconButton(
+                            onClick = onImageClick,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Fullscreen,
+                                contentDescription = "Modo Cinema (Tela Inteira)",
+                                tint = Color(0xFFD4AF37),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = onGenerateNow,
                         enabled = !uiState.isGeneratingImage,

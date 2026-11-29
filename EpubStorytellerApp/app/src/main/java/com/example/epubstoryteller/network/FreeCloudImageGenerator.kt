@@ -7,10 +7,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -33,17 +35,19 @@ class FreeCloudImageGenerator {
         pollinationsApiKey: String,
         cfAccountId: String,
         cfApiToken: String,
+        referenceBitmap: Bitmap? = null,
         seed: Int,
         onStatus: (String) -> Unit
     ): GeneratedSceneResult = withContext(Dispatchers.IO) {
         val hasCloudflare = cfAccountId.isNotBlank() && cfApiToken.isNotBlank()
+        val refTag = if (referenceBitmap != null) " • Ref" else ""
         when (provider) {
             "cloudflare" -> {
                 if (!hasCloudflare) {
                     throw IllegalStateException("Configure Account ID e API Token da Cloudflare nas configurações.")
                 }
-                val bmp = fetchViaCloudflareFlux(prompt, cfAccountId, cfApiToken)
-                GeneratedSceneResult(bmp, "Cloudflare FLUX.1-schnell")
+                val bmp = fetchViaCloudflareFlux2Klein(prompt, cfAccountId, cfApiToken, referenceBitmap)
+                GeneratedSceneResult(bmp, "Cloudflare FLUX.2-klein-4B$refTag")
             }
             "aihorde" -> {
                 val bmp = fetchViaAiHorde(prompt, seed, onStatus)
@@ -56,8 +60,8 @@ class FreeCloudImageGenerator {
             else -> {
                 if (hasCloudflare) {
                     try {
-                        val bmp = fetchViaCloudflareFlux(prompt, cfAccountId, cfApiToken)
-                        return@withContext GeneratedSceneResult(bmp, "Cloudflare FLUX.1-schnell")
+                        val bmp = fetchViaCloudflareFlux2Klein(prompt, cfAccountId, cfApiToken, referenceBitmap)
+                        return@withContext GeneratedSceneResult(bmp, "Cloudflare FLUX.2-klein-4B$refTag")
                     } catch (_: Exception) {
                         onStatus("⏳ Cloudflare ocupado; tentando Pollinations.ai...")
                     }
@@ -74,23 +78,38 @@ class FreeCloudImageGenerator {
         }
     }
 
-    private fun fetchViaCloudflareFlux(
+    private fun fetchViaCloudflareFlux2Klein(
         prompt: String,
         accountId: String,
-        apiToken: String
+        apiToken: String,
+        referenceBitmap: Bitmap?
     ): Bitmap {
         val cleanAccount = accountId.trim()
         val cleanToken = apiToken.trim()
-        val url = "https://api.cloudflare.com/client/v4/accounts/$cleanAccount/ai/run/@cf/black-forest-labs/flux-1-schnell"
+        val url = "https://api.cloudflare.com/client/v4/accounts/$cleanAccount/ai/run/@cf/black-forest-labs/flux-2-klein-4b"
 
-        val bodyJson = JSONObject().apply {
-            put("prompt", prompt)
+        val multipartBuilder = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("prompt", prompt)
+            .addFormDataPart("width", "576")
+            .addFormDataPart("height", "1024")
+
+        if (referenceBitmap != null) {
+            val scaledRef = Bitmap.createScaledBitmap(referenceBitmap, 288, 512, true)
+            val baos = ByteArrayOutputStream()
+            scaledRef.compress(Bitmap.CompressFormat.JPEG, 85, baos)
+            val refBytes = baos.toByteArray()
+            multipartBuilder.addFormDataPart(
+                "input_image_0",
+                "reference.jpg",
+                refBytes.toRequestBody("image/jpeg".toMediaType())
+            )
         }
 
         val req = Request.Builder()
             .url(url)
             .addHeader("Authorization", "Bearer $cleanToken")
-            .post(bodyJson.toString().toRequestBody("application/json".toMediaType()))
+            .post(multipartBuilder.build())
             .build()
 
         client.newCall(req).execute().use { resp ->
@@ -126,10 +145,10 @@ class FreeCloudImageGenerator {
         val requestBuilder = Request.Builder()
 
         if (trimmedKey.length > 4) {
-            val url = "https://gen.pollinations.ai/image/$encodedPrompt?model=flux&width=512&height=512&seed=$seed&nologo=true"
+            val url = "https://gen.pollinations.ai/image/$encodedPrompt?model=flux&width=576&height=1024&seed=$seed&nologo=true"
             requestBuilder.url(url).addHeader("Authorization", "Bearer $trimmedKey")
         } else {
-            val url = "https://image.pollinations.ai/prompt/$encodedPrompt?width=512&height=512&nologo=true&seed=$seed"
+            val url = "https://image.pollinations.ai/prompt/$encodedPrompt?width=576&height=1024&nologo=true&seed=$seed"
             requestBuilder.url(url)
         }
 
@@ -151,7 +170,7 @@ class FreeCloudImageGenerator {
         val paramsJson = JSONObject().apply {
             put("sampler_name", "k_euler_a")
             put("width", 512)
-            put("height", 512)
+            put("height", 768)
             put("steps", 20)
             put("n", 1)
             put("seed", seed.toString())
