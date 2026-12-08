@@ -32,7 +32,7 @@ data class VoiceOption(
 )
 
 object StorytellerVoices {
-    // Vozes de estúdio nativas suportadas pelo Gemini 3.8 Live (speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName)
+    // Vozes de estúdio nativas suportadas pelo Gemini 4 Live (speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName)
     // mais adequadas para narração de livros (Storyteller)
     val DEFAULT_VOICES = listOf(
         VoiceOption("Sulafat", "Sulafat (Storyteller Calorosa / Envolvente)", "Timbre quente e expressivo, excelente para romances e suspense"),

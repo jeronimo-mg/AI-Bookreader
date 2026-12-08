@@ -277,7 +277,7 @@ private fun AppSplashScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Gemini 3.8 Live • Storyteller pt-BR",
+                        text = "Gemini 4 Live • Storyteller pt-BR",
                         fontSize = 12.sp,
                         color = Color(0xFFD0D7E8),
                         fontWeight = FontWeight.SemiBold
@@ -362,7 +362,7 @@ private fun ApiKeyOnboardingScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Para ler seus livros EPUB em voz alta com entonação de contador de histórias em Português do Brasil (Gemini 3.8 Live), você precisa configurar sua chave de API do Google AI Studio.",
+                text = "Para ler seus livros EPUB em voz alta com entonação de contador de histórias em Português do Brasil (Gemini 4 Live), você precisa configurar sua chave de API do Google AI Studio.",
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 color = Color(0xFFC5CAD8)
@@ -689,7 +689,7 @@ fun EpubStorytellerScreen(
                             )
                         } else {
                             Text(
-                                text = "Voz: ${uiState.selectedVoiceName} • Gemini 3.8 Live",
+                                text = "Voz: ${uiState.selectedVoiceName} • Gemini 4 Live",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 fontSize = 11.sp,
@@ -1597,7 +1597,7 @@ private fun PlayerControlBar(
                     ) {
                         Icon(
                             imageVector = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (uiState.isPlaying) "Pausar" else "Narrar com Gemini 3.8 Live"
+                            contentDescription = if (uiState.isPlaying) "Pausar" else "Narrar com Gemini 4 Live"
                         )
                     }
 

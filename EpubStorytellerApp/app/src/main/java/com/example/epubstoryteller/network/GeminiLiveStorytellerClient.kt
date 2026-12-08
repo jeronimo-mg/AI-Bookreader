@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Cliente WebSocket bidirecional para o modelo `gemini-3.8-live` via API oficial BidiGenerateContent.
+ * Cliente WebSocket bidirecional para o modelo `gemini-4-live` via API oficial BidiGenerateContent.
  *
  * Proteções contra corte das últimas palavras do parágrafo:
  * 1. O buffer interno do `AudioTrack` comporta ~2 segundos de áudio (96.000 bytes). `AudioTrack.write()` retorna
@@ -45,7 +45,7 @@ class GeminiLiveStorytellerClient(
     private val onError: (String) -> Unit
 ) {
     companion object {
-        private const val MODEL_NAME = "models/gemini-3.8-live"
+        private const val MODEL_NAME = "models/gemini-4-live"
         private const val SAMPLE_RATE_HZ = 24000
         private const val SESSION_MAX_AGE_MS = 12 * 60 * 1000L
         private const val MAX_AUTO_RECONNECT_ATTEMPTS = 5
@@ -283,7 +283,7 @@ class GeminiLiveStorytellerClient(
         oldSocket?.cancel()
 
         isSetupComplete.set(false)
-        onConnectionStatusChanged("Conectando ao Gemini 3.8 Live...")
+        onConnectionStatusChanged("Conectando ao Gemini 4 Live...")
 
         val wsUrl = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$currentApiKey"
         val request = Request.Builder().url(wsUrl).build()
@@ -440,7 +440,7 @@ class GeminiLiveStorytellerClient(
             if (root.has("setupComplete")) {
                 isSetupComplete.set(true)
                 reconnectAttempts.set(0)
-                onConnectionStatusChanged("Conectado (Gemini 3.8 Live)")
+                onConnectionStatusChanged("Conectado (Gemini 4 Live)")
                 if (pendingSpeakRequest && isPlaying.get()) {
                     pendingSpeakRequest = false
                     sendCurrentSegmentTurn(expectedGenId)
@@ -493,7 +493,7 @@ class GeminiLiveStorytellerClient(
                 )
             }
         } catch (e: Exception) {
-            onError("Erro ao processar resposta do Gemini 3.8 Live: ${e.localizedMessage}")
+            onError("Erro ao processar resposta do Gemini 4 Live: ${e.localizedMessage}")
         }
     }
 

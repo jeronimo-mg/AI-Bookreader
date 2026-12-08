@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.epubstoryteller"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.5.1"
+        versionCode = 3
+        versionName = "1.6.0"
     }
 
     buildTypes {
@@ -56,7 +56,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // OkHttp for Gemini 3.8 Live WebSocket (BidiGenerateContent) & Extended Voice Library REST
+    // OkHttp for Gemini 4 Live WebSocket (BidiGenerateContent) & Extended Voice Library REST
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Jsoup for clean XHTML/HTML paragraph extraction from EPUB spine items

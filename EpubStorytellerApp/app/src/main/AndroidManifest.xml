@@ -10,7 +10,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="EPUB Storyteller (Gemini 3.8 Live)"
+        android:label="EPUB Storyteller (Gemini 4 Live)"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 

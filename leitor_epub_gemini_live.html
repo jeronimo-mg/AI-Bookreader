@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="AI Bookreader" />
-  <title>AI Bookreader • Gemini 3.8 Live</title>
+  <title>AI Bookreader • Gemini 4 Live</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     :root {
@@ -719,7 +719,7 @@
   <div class="splash-logo-circle">📖</div>
   <div class="splash-title">AI Bookreader</div>
   <div class="splash-subtitle">Leitor de Livros EPUB em Voz Alta</div>
-  <div class="splash-pill">🎙️ Gemini 3.8 Live • Storyteller pt-BR</div>
+  <div class="splash-pill">🎙️ Gemini 4 Live • Storyteller pt-BR</div>
   <div class="splash-spinner"></div>
   <div class="splash-hint">Toque em qualquer lugar para avançar</div>
 </div>
@@ -731,7 +731,7 @@
     <div>
       <h2 style="font-size:21px; color:var(--text-active); margin-bottom:6px;">Bem-vindo ao AI Bookreader!</h2>
       <p style="font-size:13.5px; color:#c5cad8; line-height:1.45;">
-        Para ler seus livros EPUB em voz alta no iPhone, Android ou PC com entonação de contador de histórias em Português do Brasil (<strong>Gemini 3.8 Live</strong>), configure sua chave de API do Google AI Studio abaixo.
+        Para ler seus livros EPUB em voz alta no iPhone, Android ou PC com entonação de contador de histórias em Português do Brasil (<strong>Gemini 4 Live</strong>), configure sua chave de API do Google AI Studio abaixo.
       </p>
     </div>
 
@@ -916,7 +916,7 @@
 <div id="settings-modal" class="modal-backdrop">
   <div class="modal">
     <div class="modal-header">
-      <span>Gemini 3.8 Live • API Key & Voz</span>
+      <span>Gemini 4 Live • API Key & Voz</span>
       <button class="icon-btn" onclick="closeModal('settings-modal')">✕</button>
     </div>
     <div class="modal-body">
@@ -1016,7 +1016,7 @@ let apiKey = localStorage.getItem("gemini_api_key") || "";
 let selectedVoice = localStorage.getItem("storyteller_voice_name") || "Sulafat";
 let splashDone = false;
 
-// Estado do WebSocket Gemini 3.8 Live, Segmentos e Web Audio API (24kHz PCM compatível com iOS Safari)
+// Estado do WebSocket Gemini 4 Live, Segmentos e Web Audio API (24kHz PCM compatível com iOS Safari)
 let ws = null;
 let isSetupComplete = false;
 let wsConfigSignature = "";
@@ -1261,7 +1261,7 @@ function applyBook(book) {
 
 function updateHeaderAndBadges() {
   if (!currentBook) {
-    document.getElementById("book-subtitle").textContent = "Voz: " + selectedVoice + " • Gemini 3.8 Live";
+    document.getElementById("book-subtitle").textContent = "Voz: " + selectedVoice + " • Gemini 4 Live";
     return;
   }
   const p = currentBook.paragraphs[currentParagraphIndex];
@@ -1565,7 +1565,7 @@ function updateMediaSessionMetadata() {
 }
 
 // ============================================================================
-// Web Audio API (24kHz, 16-bit PCM mono) + WebSocket Gemini 3.8 Live
+// Web Audio API (24kHz, 16-bit PCM mono) + WebSocket Gemini 4 Live
 // ============================================================================
 function flushWebAudio() {
   for (const src of activeAudioSources) {
@@ -1663,7 +1663,7 @@ function openGeminiLiveWebSocket(sig, genId) {
   }
   isSetupComplete = false;
   wsConfigSignature = sig;
-  setStatus("Conectando ao Gemini 3.8 Live...");
+  setStatus("Conectando ao Gemini 4 Live...");
 
   const url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodeURIComponent(apiKey.trim());
   ws = new WebSocket(url);
@@ -1680,7 +1680,7 @@ function openGeminiLiveWebSocket(sig, genId) {
 
     const setupMsg = {
       setup: {
-        model: "models/gemini-3.8-live",
+        model: "models/gemini-4-live",
         generationConfig: {
           responseModalities: ["AUDIO"],
           speechConfig: {
@@ -1715,7 +1715,7 @@ function openGeminiLiveWebSocket(sig, genId) {
   };
 
   ws.onerror = () => {
-    showError("Falha na conexão WebSocket com o Gemini 3.8 Live. Verifique sua API Key.");
+    showError("Falha na conexão WebSocket com o Gemini 4 Live. Verifique sua API Key.");
   };
 
   ws.onclose = (ev) => {
@@ -1763,7 +1763,7 @@ function handleServerMessage(rawJson) {
 
     if (data.setupComplete !== undefined) {
       isSetupComplete = true;
-      setStatus("Conectado ao Gemini 3.8 Live");
+      setStatus("Conectado ao Gemini 4 Live");
       if (isPlaying && pendingSpeakRequest) {
         pendingSpeakRequest = false;
         sendCurrentSegmentTurn(utteranceGenId);

@@ -23,7 +23,7 @@ import com.example.epubstoryteller.MainActivity
  *
  * Mantém:
  * 1. O processo vivo com prioridade de mídia quando o usuário troca de app ou bloqueia a tela.
- * 2. A conexão de rede (WebSocket do Gemini 3.8 Live) ativa sem sofrer "Software caused connection abort" do Android.
+ * 2. A conexão de rede (WebSocket do Gemini 4 Live) ativa sem sofrer "Software caused connection abort" do Android.
  * 3. CPU Partial WakeLock + WifiLock de baixa latência enquanto a leitura está em andamento.
  * 4. Notificação de mídia na tela de bloqueio / barra de status com botões de Play/Pause, Anterior e Próximo.
  */
@@ -170,7 +170,7 @@ class StorytellerPlaybackService : Service() {
             .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
             .setContentTitle(title)
             .setContentText(subtitle)
-            .setSubText("Gemini 3.8 Live • Storyteller")
+            .setSubText("Gemini 4 Live • Storyteller")
             .setContentIntent(contentPendingIntent)
             .setOngoing(isPlaying)
             .setOnlyAlertOnce(true)
